@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#09161a">
+<title>Tasbih</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="bg" aria-hidden="true"></div>
+<div class="wrap">
+<header class="top rise" style="--i:0">
+  <div>
+    <div id="clock" class="clock">--:--:--</div>
+    <div id="date" class="date"></div>
+  </div>
+  <div class="next" aria-live="off">
+    <span id="nextName">Next prayer</span>
+    <strong id="nextIn">--</strong>
+  </div>
+</header>
+
+<section class="rise" style="--i:1" aria-labelledby="ptitle">
+  <h2 id="ptitle" class="sr">Prayer times for Seven Kings, IG3</h2>
+  <ol id="prayers" class="prayers"></ol>
+  <div class="pbar" aria-hidden="true"><i id="pfill"></i></div>
+  <p id="prayerMsg" class="msg" role="status"></p>
+  <details class="settings">
+    <summary>Prayer time settings</summary>
+    <label>Method
+      <select id="method">
+        <option value="MuslimWorldLeague">Muslim World League</option>
+        <option value="MoonsightingCommittee">Moonsighting Committee</option>
+        <option value="Karachi">Karachi (Univ. of Islamic Sciences)</option>
+        <option value="Egyptian">Egyptian General Authority</option>
+        <option value="UmmAlQura">Umm al-Qura</option>
+      </select>
+    </label>
+    <label class="check"><input type="checkbox" id="hanafi"> Asr by Hanafi reckoning (later Asr)</label>
+    <p class="small">Calculated on your device for Seven Kings (51.56°N, 0.10°E). Methods differ by a few minutes, so check against your mosque timetable.</p>
+  </details>
+</section>
+
+<main class="counter rise" style="--i:2">
+  <div class="ring" id="ring">
+    <svg viewBox="0 0 300 300" class="beads" aria-hidden="true">
+      <circle class="track" cx="150" cy="150" r="128"/>
+      <g id="beads"></g>
+      <path class="mark" d="M142 1 L158 1 L150 15 Z"/>
+    </svg>
+    <button id="count" class="countbtn" aria-label="Add one to the count">
+      <span id="num" class="num">0</span>
+      <span id="round" class="round">Press space or tap</span>
+    </button>
+  </div>
+  <div id="timer" class="timer">00:00:00</div>
+  <div class="controls">
+    <button id="undo">Undo</button>
+    <button id="pause">Pause</button>
+    <button id="finish" class="primary">Finish session</button>
+    <button id="reset">Reset</button>
+  </div>
+</main>
+
+<section class="history rise" style="--i:3" aria-labelledby="htitle">
+  <div class="hhead">
+    <h2 id="htitle">History</h2>
+    <div class="seg" role="group" aria-label="History view">
+      <button id="vSessions" aria-pressed="true">Sessions</button>
+      <button id="vDays" aria-pressed="false">Daily totals</button>
+    </div>
+  </div>
+  <ul id="list" class="list"></ul>
+  <p class="small">Saved in this browser on this device only. It does not sync to other devices and is lost if you clear site data.</p>
+  <p id="storeMsg" class="msg"></p>
+  <button id="clear" class="danger">Clear history</button>
+</section>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/adhan@4.4.3/lib/bundles/adhan.umd.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
