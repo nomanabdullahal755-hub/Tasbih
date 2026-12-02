@@ -21,11 +21,15 @@ function persist() {
 /* ---------- formatting ---------- */
 const pad = n => String(n).padStart(2, '0');
 const fmtDur = ms => { const s = Math.floor(ms / 1000); return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}`; };
-const fmtTime = d => new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
-const fmtClock = d => new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(d);
-const fmtDate = d => new Intl.DateTimeFormat('en-GB', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(d);
-const fmtStamp = d => new Intl.DateTimeFormat('en-GB', { timeZone: TZ, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
-const dayKey = d => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(d); // YYYY-MM-DD
+const mk = o => new Intl.DateTimeFormat('en-GB', Object.assign({ timeZone: TZ }, o)); // built once: creating these every tick causes lag
+const fTime = mk({ hour: '2-digit', minute: '2-digit', hour12: false });
+const fClock = mk({ hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+const fDate = mk({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const fStamp = mk({ day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+const fDay = new Intl.DateTimeFormat('en-CA', { timeZone: TZ });
+const fYMD = mk({ year: 'numeric', month: '2-digit', day: '2-digit' });
+const fmtTime = d => fTime.format(d), fmtClock = d => fClock.format(d), fmtDate = d => fDate.format(d);
+const fmtStamp = d => fStamp.format(d), dayKey = d => fDay.format(d);
 
 /* ---------- counter ---------- */
 const cur = () => store.current;
@@ -92,7 +96,8 @@ function renderCounter() {
     : `${lit} / ${BEADS} \u00b7 round ${Math.floor((n - 1) / BEADS) + 1}`);
   if (n > lastN) {
     num.classList.remove('bump'); void num.offsetWidth; num.classList.add('bump');
-    if (lit === BEADS) { const r = $('ring'); r.classList.remove('burst'); void r.offsetWidth; r.classList.add('burst'); }
+    if (lit === BEADS) { const r = $('ring'); r.classList.remove('burst'); void r.offsetWidth; r.classList.add('burst');
+      setTimeout(() => r.classList.remove('burst'), 950); }
   }
   lastN = n;
   const paused = !!c && !c.at;
@@ -160,8 +165,7 @@ function buildPrayers() { // built once, only text changes afterwards (no flashi
   });
 }
 function londonYMD(d) {
-  const o = {}; new Intl.DateTimeFormat('en-GB', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' })
-    .formatToParts(d).forEach(p => o[p.type] = p.value);
+  const o = {}; fYMD.formatToParts(d).forEach(p => o[p.type] = p.value);
   return [+o.year, +o.month, +o.day];
 }
 function calc(y, m, d) {
