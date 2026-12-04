@@ -35,9 +35,10 @@ const fmtStamp = d => fStamp.format(d), dayKey = d => fDay.format(d);
 const cur = () => store.current;
 const elapsed = (c, now = Date.now()) => c ? c.acc + (c.at ? now - c.at : 0) : 0;
 
-function add() {
+function add(name) {
+  if (!cur() && name === undefined) { askName('start'); return; } // first tap of a session asks for a name
   const now = Date.now();
-  if (!cur()) store.current = { count: 0, start: now, acc: 0, at: now };
+  if (!cur()) store.current = { count: 0, start: now, acc: 0, at: now, name: name || '' };
   else if (!cur().at) cur().at = now; // counting resumes a paused session
   cur().count++;
   if (navigator.vibrate) navigator.vibrate(8);
@@ -59,7 +60,7 @@ function togglePause() {
 function finish() {
   const c = cur(); if (!c) return;
   const now = Date.now();
-  store.sessions.push({ count: c.count, duration: elapsed(c, now), start: c.start, end: now });
+  store.sessions.push({ name: c.name || '', count: c.count, duration: elapsed(c, now), start: c.start, end: now });
   store.current = null;
   persist(); renderCounter(); renderHistory();
 }
@@ -100,6 +101,7 @@ function renderCounter() {
       setTimeout(() => r.classList.remove('burst'), 950); }
   }
   lastN = n;
+  const sn = $('sname'); sn.hidden = !c; if (c) setText(sn, label(c.name) + ' \u270E');
   const paused = !!c && !c.at;
   document.body.classList.toggle('paused', paused);
   document.body.classList.toggle('running', !!c && !paused);
@@ -113,43 +115,141 @@ function ripple() {
 }
 function renderTimer() { setText($('timer'), fmtDur(elapsed(cur()))); }
 
+/* ---------- names ---------- */
+const clean = n => (n || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+const nkey = n => clean(n).toLowerCase();
+const label = n => clean(n) || 'Unnamed';
+const DEFAULTS = ['SubhanAllah', 'Alhamdulillah', 'Allahu Akbar', 'Astaghfirullah'];
+function knownNames() {
+  const m = new Map();
+  store.sessions.forEach(s => { const k = nkey(s.name); if (!k) return; const e = m.get(k) || { n: 0 }; e.n++; e.label = clean(s.name); m.set(k, e); });
+  const used = [...m.values()].sort((a, b) => b.n - a.n).map(e => e.label);
+  DEFAULTS.forEach(d => { if (!used.some(u => nkey(u) === nkey(d))) used.push(d); });
+  return used.slice(0, 8);
+}
+let dlgMode = 'start';
+function askName(mode) {
+  const d = $('nameDlg'); if (d.open) return;
+  dlgMode = mode;
+  setText($('dlgTitle'), mode === 'start' ? 'Name this dhikr' : 'Rename this session');
+  setText($('dlgOk'), mode === 'start' ? 'Start' : 'Save');
+  setText($('dlgSkip'), mode === 'start' ? 'Skip' : 'Cancel');
+  $('nameIn').value = mode === 'rename' && cur() ? cur().name : '';
+  const box = $('chips'); box.textContent = '';
+  knownNames().forEach(n => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = n;
+    b.addEventListener('click', () => submitName(n)); box.appendChild(b);
+  });
+  d.showModal();
+  if (matchMedia('(hover:hover)').matches) $('nameIn').focus(); // no keyboard pop-up on phones
+}
+function submitName(n) {
+  const name = clean(n); $('nameDlg').close();
+  if (dlgMode === 'start') add(name);
+  else if (cur()) { cur().name = name; persist(); renderCounter(); }
+}
+function skipName() { $('nameDlg').close(); if (dlgMode === 'start') add(''); }
+
 /* ---------- history ---------- */
 function renderHistory() {
+  renderBackupInfo();
   const ul = $('list'); ul.textContent = '';
-  const row = (big, small, right) => {
-    const li = document.createElement('li');
+  const row = (big, sub, right, extra) => {
+    const li = document.createElement('li'); li.style.setProperty('--k', Math.min(ul.children.length, 12));
     const l = document.createElement('div'), r = document.createElement('div');
     const n = document.createElement('div'), m = document.createElement('div');
-    li.style.setProperty('--k', Math.min(ul.children.length, 12)); n.className = 'n'; m.className = 'm'; r.className = 'm'; r.style.textAlign = 'right';
-    n.textContent = big; m.textContent = small; r.textContent = right;
-    l.append(n, m); li.append(l, r); ul.appendChild(li);
+    n.className = 'n'; m.className = 'm'; r.className = 'm'; r.style.textAlign = 'right';
+    n.textContent = big; m.textContent = sub; r.textContent = right; l.append(n, m);
+    if (extra) { const x = document.createElement('div'); x.className = 'x'; x.textContent = extra; l.appendChild(x); }
+    li.append(l, r); ul.appendChild(li);
   };
   if (!store.sessions.length) {
     const li = document.createElement('li'); li.className = 'empty';
     li.textContent = 'No sessions yet. Finish a session to save it here.'; ul.appendChild(li); return;
   }
+  const plural = n => `${n} session${n > 1 ? 's' : ''}`;
   if (view === 'sessions') {
     [...store.sessions].reverse().forEach(s =>
-      row(s.count.toLocaleString('en-GB'), fmtStamp(new Date(s.start)), fmtDur(s.duration)));
-  } else {
+      row(s.count.toLocaleString('en-GB'), `${label(s.name)} \u00b7 ${fmtStamp(new Date(s.start))}`, fmtDur(s.duration)));
+  } else if (view === 'days') {
     const days = {};
     store.sessions.forEach(s => {
-      const k = dayKey(new Date(s.start));
-      (days[k] = days[k] || { count: 0, n: 0, ms: 0 });
-      days[k].count += s.count; days[k].n++; days[k].ms += s.duration;
+      const k = dayKey(new Date(s.start)), d = (days[k] = days[k] || { count: 0, n: 0, ms: 0, by: new Map() });
+      d.count += s.count; d.n++; d.ms += s.duration;
+      const nk = nkey(s.name), e = d.by.get(nk) || { label: label(s.name), count: 0 };
+      e.count += s.count; d.by.set(nk, e);
     });
     Object.keys(days).sort().reverse().forEach(k => {
       const d = days[k];
-      row(d.count.toLocaleString('en-GB'), fmtDate(new Date(k + 'T12:00:00Z')),
-        `${d.n} session${d.n > 1 ? 's' : ''} · ${fmtDur(d.ms)}`);
+      const parts = [...d.by.values()].sort((a, b) => b.count - a.count).map(e => `${e.label} ${e.count.toLocaleString('en-GB')}`);
+      row(d.count.toLocaleString('en-GB'), fmtDate(new Date(k + 'T12:00:00Z')), `${plural(d.n)} \u00b7 ${fmtDur(d.ms)}`, parts.join(' \u00b7 '));
     });
+  } else {
+    const by = new Map();
+    store.sessions.forEach(s => {
+      const k = nkey(s.name), e = by.get(k) || { label: label(s.name), count: 0, n: 0, ms: 0 };
+      e.label = label(s.name); e.count += s.count; e.n++; e.ms += s.duration; by.set(k, e);
+    });
+    [...by.values()].sort((a, b) => b.count - a.count).forEach(e =>
+      row(e.count.toLocaleString('en-GB'), e.label, `${plural(e.n)} \u00b7 ${fmtDur(e.ms)}`));
   }
 }
 function setView(v) {
   view = v;
-  $('vSessions').setAttribute('aria-pressed', v === 'sessions');
-  $('vDays').setAttribute('aria-pressed', v === 'days');
+  [['sessions', 'vSessions'], ['days', 'vDays'], ['names', 'vNames']].forEach(([k, id]) => $(id).setAttribute('aria-pressed', k === v));
   renderHistory();
+}
+
+/* ---------- backup ---------- */
+function download(name, text, type) {
+  const u = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 2000);
+}
+function renderBackupInfo() {
+  const el = $('backupInfo'), t = store.lastExport;
+  if (!t) { setText(el, store.sessions.length ? 'Never backed up. Export a copy to keep your history safe.' : 'No backup yet.'); el.classList.toggle('warn', store.sessions.length > 0); return; }
+  const days = Math.floor((Date.now() - t) / 864e5);
+  setText(el, 'Last backup: ' + (days === 0 ? 'today' : days === 1 ? 'yesterday' : days + ' days ago'));
+  el.classList.toggle('warn', days >= 7);
+}
+function markBackup(kind) { store.lastExport = Date.now(); persist(); renderBackupInfo(); $('backupMsg').textContent = `${kind} exported. Check your Downloads.`; }
+const iso = ms => new Date(ms).toISOString();
+function exportJSON() {
+  if (!store.sessions.length) { $('backupMsg').textContent = 'Nothing to export yet.'; return; }
+  const data = { app: 'tasbih', version: 2, exportedAt: new Date().toISOString(),
+    sessions: store.sessions.map(s => ({ name: s.name || '', count: s.count, duration_ms: s.duration, start: iso(s.start), end: iso(s.end) })) };
+  download(`tasbih-backup-${dayKey(new Date())}.json`, JSON.stringify(data, null, 2), 'application/json'); markBackup('JSON');
+}
+function csvCell(v) {
+  let t = String(v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; // stop spreadsheet formula injection
+  return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+}
+function exportCSV() {
+  if (!store.sessions.length) { $('backupMsg').textContent = 'Nothing to export yet.'; return; }
+  const rows = [['date', 'dhikr', 'count', 'duration_seconds', 'start', 'end']];
+  store.sessions.forEach(s => rows.push([dayKey(new Date(s.start)), label(s.name), s.count, Math.round(s.duration / 1000), iso(s.start), iso(s.end)]));
+  download(`tasbih-sessions-${dayKey(new Date())}.csv`, '\ufeff' + rows.map(r => r.map(csvCell).join(',')).join('\r\n'), 'text/csv;charset=utf-8'); markBackup('CSV');
+}
+async function importFile(file) {
+  const msg = $('backupMsg');
+  try {
+    const data = JSON.parse(await file.text());
+    if (!data || !Array.isArray(data.sessions)) throw new Error('format');
+    const ts = v => typeof v === 'number' ? v : Date.parse(v);
+    const key = s => [s.start, s.end, s.count, nkey(s.name)].join('|');
+    const have = new Set(store.sessions.map(key));
+    let added = 0, bad = 0;
+    data.sessions.forEach(x => {
+      const s = { name: clean(x.name), count: Math.floor(+x.count), duration: +x.duration_ms || 0, start: ts(x.start), end: ts(x.end) };
+      if (!(s.count > 0) || !isFinite(s.start) || !isFinite(s.end)) { bad++; return; }
+      if (have.has(key(s))) return;
+      have.add(key(s)); store.sessions.push(s); added++;
+    });
+    store.sessions.sort((a, b) => a.start - b.start);
+    persist(); renderHistory();
+    msg.textContent = `Imported ${added} new session${added === 1 ? '' : 's'}` + (bad ? `, skipped ${bad} invalid` : '') + '.';
+  } catch { msg.textContent = 'That file could not be read. Choose a JSON backup exported from this app.'; }
 }
 
 /* ---------- prayer times ---------- */
@@ -217,20 +317,30 @@ function tick() {
 /* ---------- wiring ---------- */
 const isField = t => t && t.matches && t.matches('select,input,textarea');
 addEventListener('keydown', e => {
-  if (e.code !== 'Space' || isField(e.target)) return;
+  if (e.code !== 'Space' || isField(e.target) || $('nameDlg').open) return;
   e.preventDefault();               // stops page scroll and button activation
   if (!e.repeat) add();
 });
 addEventListener('keyup', e => {
-  if (e.code === 'Space' && !isField(e.target)) e.preventDefault(); // stops click-on-release
+  if (e.code === 'Space' && !isField(e.target) && !$('nameDlg').open) e.preventDefault(); // stops click-on-release
 });
-$('count').addEventListener('click', add);
+$('count').addEventListener('click', () => add());
 $('undo').addEventListener('click', undo);
 $('pause').addEventListener('click', togglePause);
 $('finish').addEventListener('click', finish);
 $('reset').addEventListener('click', reset);
 $('vSessions').addEventListener('click', () => setView('sessions'));
 $('vDays').addEventListener('click', () => setView('days'));
+$('vNames').addEventListener('click', () => setView('names'));
+$('sname').addEventListener('click', () => askName('rename'));
+$('dlgOk').addEventListener('click', () => submitName($('nameIn').value));
+$('dlgSkip').addEventListener('click', skipName);
+$('nameIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submitName($('nameIn').value); } });
+$('nameDlg').addEventListener('cancel', e => { e.preventDefault(); skipName(); });
+$('exJson').addEventListener('click', exportJSON);
+$('exCsv').addEventListener('click', exportCSV);
+$('imp').addEventListener('click', () => $('impFile').click());
+$('impFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) importFile(f); e.target.value = ''; });
 $('clear').addEventListener('click', () => {
   if (!store.sessions.length) return;
   if (confirm('Delete all saved sessions? This cannot be undone.')) { store.sessions = []; persist(); renderHistory(); }

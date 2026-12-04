@@ -54,6 +54,7 @@
       <span id="round" class="round">Press space or tap</span>
     </button>
   </div>
+  <button id="sname" class="sname" hidden aria-label="Rename this session"></button>
   <div id="timer" class="timer">00:00:00</div>
   <div class="controls">
     <button id="undo">Undo</button>
@@ -68,15 +69,34 @@
     <h2 id="htitle">History</h2>
     <div class="seg" role="group" aria-label="History view">
       <button id="vSessions" aria-pressed="true">Sessions</button>
-      <button id="vDays" aria-pressed="false">Daily totals</button>
+      <button id="vDays" aria-pressed="false">Daily</button>
+      <button id="vNames" aria-pressed="false">By dhikr</button>
     </div>
   </div>
   <ul id="list" class="list"></ul>
   <p class="small">Saved in this browser on this device only. It does not sync to other devices and is lost if you clear site data.</p>
   <p id="storeMsg" class="msg"></p>
+  <div class="backup">
+    <h3>Backup</h3>
+    <p id="backupInfo" class="small"></p>
+    <div class="controls left">
+      <button id="exJson">Export JSON</button>
+      <button id="exCsv">Export CSV</button>
+      <button id="imp">Import backup</button>
+      <input id="impFile" type="file" accept=".json,application/json" hidden>
+    </div>
+    <p id="backupMsg" class="small"></p>
+    <p class="small">JSON is the full backup and can be imported back. CSV opens in Excel or Google Sheets.</p>
+  </div>
   <button id="clear" class="danger">Clear history</button>
 </section>
 </div>
+<dialog id="nameDlg" aria-labelledby="dlgTitle">
+  <h2 id="dlgTitle">Name this dhikr</h2>
+  <div id="chips" class="chips"></div>
+  <input id="nameIn" type="text" maxlength="40" placeholder="Or type a name" autocomplete="off" enterkeyhint="done">
+  <div class="dlgbtns"><button id="dlgSkip">Skip</button><button id="dlgOk" class="primary">Start</button></div>
+</dialog>
 <script src="https://cdn.jsdelivr.net/npm/adhan@4.4.3/lib/bundles/adhan.umd.min.js"></script>
 <script src="app.js"></script>
 </body>
