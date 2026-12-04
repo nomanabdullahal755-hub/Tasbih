@@ -169,8 +169,13 @@ function renderHistory() {
   }
   const plural = n => `${n} session${n > 1 ? 's' : ''}`;
   if (view === 'sessions') {
-    [...store.sessions].reverse().forEach(s =>
-      row(s.count.toLocaleString('en-GB'), `${label(s.name)} \u00b7 ${fmtStamp(new Date(s.start))}`, fmtDur(s.duration)));
+    const todayKey = dayKey(new Date());
+    const todays = store.sessions.filter(s => dayKey(new Date(s.start)) === todayKey).reverse();
+    if (!todays.length) {
+      const li = document.createElement('li'); li.className = 'empty';
+      li.textContent = 'No sessions today yet. Older days are under Daily and By dhikr.'; ul.appendChild(li);
+    }
+    todays.forEach(s => row(s.count.toLocaleString('en-GB'), `${label(s.name)} \u00b7 ${fmtTime(new Date(s.start))}`, fmtDur(s.duration)));
   } else if (view === 'days') {
     const days = {};
     store.sessions.forEach(s => {
@@ -254,7 +259,7 @@ async function importFile(file) {
 
 /* ---------- prayer times ---------- */
 const NAMES = [['fajr', 'Fajr'], ['dhuhr', 'Dhuhr'], ['asr', 'Asr'], ['maghrib', 'Maghrib'], ['isha', 'Isha']];
-let prayerDay = '', today = null, tomorrowFajr = null, lastTry = 0;
+let shownDay = dayKey(new Date()), prayerDay = '', today = null, tomorrowFajr = null, lastTry = 0;
 
 function buildPrayers() { // built once, only text changes afterwards (no flashing)
   const ol = $('prayers');
@@ -310,7 +315,9 @@ function tick() {
   const now = new Date();
   setText($('clock'), fmtClock(now));
   setText($('date'), fmtDate(now));
-  if (dayKey(now) !== prayerDay && Date.now() - lastTry > 30000) loadPrayers();
+  const dk = dayKey(now);
+  if (dk !== shownDay) { shownDay = dk; renderHistory(); } // new day: refresh Today list
+  if (dk !== prayerDay && Date.now() - lastTry > 30000) loadPrayers();
   renderNext(now); renderTimer();
 }
 
