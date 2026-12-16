@@ -1,7 +1,8 @@
 (() => {
 'use strict';
-const TZ = 'Europe/London';
-const COORDS = { lat: 51.5636, lon: 0.0963 }; // Seven Kings, IG3
+const HOME = { lat: 51.5636, lon: 0.0963, tz: 'Europe/London', name: 'Seven Kings, IG3' }; // default location
+const deviceTZ = () => safe(() => Intl.DateTimeFormat().resolvedOptions().timeZone, '') || 'UTC';
+let TZ = HOME.tz;
 const KEY = 'tasbih.v1', SKEY = 'tasbih.settings.v1', BEADS = 33;
 const $ = id => document.getElementById(id);
 const safe = (fn, fb) => { try { return fn(); } catch { return fb; } };
@@ -9,9 +10,12 @@ const setText = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 
 let store = safe(() => JSON.parse(localStorage.getItem(KEY)), null) || { sessions: [], current: null };
 if (!Array.isArray(store.sessions)) store.sessions = [];
-const settings = Object.assign({ method: 'MuslimWorldLeague', hanafi: false },
+const settings = Object.assign({ method: 'auto', hanafi: null, loc: null },
   safe(() => JSON.parse(localStorage.getItem(SKEY)), null) || {});
+if (settings.method === 'MuslimWorldLeague' && settings.hanafi === false && !settings.loc) settings.method = 'auto'; // old default
 let view = 'sessions';
+const place = () => settings.loc || HOME;
+if (settings.loc && settings.loc.tz) TZ = settings.loc.tz;
 
 function persist() {
   try { localStorage.setItem(KEY, JSON.stringify(store)); $('storeMsg').textContent = ''; }
@@ -21,13 +25,17 @@ function persist() {
 /* ---------- formatting ---------- */
 const pad = n => String(n).padStart(2, '0');
 const fmtDur = ms => { const s = Math.floor(ms / 1000); return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}`; };
-const mk = o => new Intl.DateTimeFormat('en-GB', Object.assign({ timeZone: TZ }, o)); // built once: creating these every tick causes lag
-const fTime = mk({ hour: '2-digit', minute: '2-digit', hour12: false });
-const fClock = mk({ hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
-const fDate = mk({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-const fStamp = mk({ day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
-const fDay = new Intl.DateTimeFormat('en-CA', { timeZone: TZ });
-const fYMD = mk({ year: 'numeric', month: '2-digit', day: '2-digit' });
+let fTime, fClock, fDate, fStamp, fDay, fYMD; // built once per timezone: creating these every tick causes lag
+function buildFormatters() {
+  const mk = o => new Intl.DateTimeFormat('en-GB', Object.assign({ timeZone: TZ }, o));
+  fTime = mk({ hour: '2-digit', minute: '2-digit', hour12: false });
+  fClock = mk({ hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+  fDate = mk({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  fStamp = mk({ day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+  fDay = new Intl.DateTimeFormat('en-CA', { timeZone: TZ });
+  fYMD = mk({ year: 'numeric', month: '2-digit', day: '2-digit' });
+}
+buildFormatters();
 const fmtTime = d => fTime.format(d), fmtClock = d => fClock.format(d), fmtDate = d => fDate.format(d);
 const fmtStamp = d => fStamp.format(d), dayKey = d => fDay.format(d);
 
@@ -269,15 +277,33 @@ function buildPrayers() { // built once, only text changes afterwards (no flashi
     li.appendChild(b); ol.appendChild(li);
   });
 }
-function londonYMD(d) {
+function ymdIn(d) {
   const o = {}; fYMD.formatToParts(d).forEach(p => o[p.type] = p.value);
   return [+o.year, +o.month, +o.day];
 }
+// Pick a sensible calculation method and Asr rule from the timezone when the user has not chosen one.
+function autoPrefs(tz) {
+  if (tz === 'Asia/Dhaka') return { method: 'Karachi', hanafi: true };
+  if (tz === 'Asia/Karachi' || tz === 'Asia/Kolkata' || tz === 'Asia/Calcutta') return { method: 'Karachi', hanafi: true };
+  if (['Asia/Singapore', 'Asia/Kuala_Lumpur', 'Asia/Brunei', 'Asia/Jakarta', 'Asia/Makassar'].includes(tz)) return { method: 'Singapore', hanafi: false };
+  if (['Asia/Riyadh', 'Asia/Kuwait', 'Asia/Bahrain', 'Asia/Aden'].includes(tz)) return { method: 'UmmAlQura', hanafi: false };
+  if (tz === 'Asia/Qatar') return { method: 'Qatar', hanafi: false };
+  if (tz === 'Asia/Dubai') return { method: 'Dubai', hanafi: false };
+  if (tz === 'Africa/Cairo') return { method: 'Egyptian', hanafi: false };
+  if (tz === 'Europe/Istanbul') return { method: 'Turkey', hanafi: false };
+  if (/^America\//.test(tz)) return { method: 'NorthAmerica', hanafi: false };
+  return { method: 'MuslimWorldLeague', hanafi: false };
+}
+const effective = () => {
+  const auto = autoPrefs(TZ);
+  return { method: settings.method === 'auto' ? auto.method : settings.method,
+           hanafi: settings.hanafi === null ? auto.hanafi : settings.hanafi };
+};
 function calc(y, m, d) {
-  const a = window.adhan;
-  const c = new a.Coordinates(COORDS.lat, COORDS.lon);
-  const p = a.CalculationMethod[settings.method]();
-  p.madhab = settings.hanafi ? a.Madhab.Hanafi : a.Madhab.Shafi;
+  const a = window.adhan, pl = place(), eff = effective();
+  const c = new a.Coordinates(pl.lat, pl.lon);
+  const p = (a.CalculationMethod[eff.method] || a.CalculationMethod.MuslimWorldLeague)();
+  p.madhab = eff.hanafi ? a.Madhab.Hanafi : a.Madhab.Shafi;
   if (a.HighLatitudeRule && a.HighLatitudeRule.recommended) p.highLatitudeRule = a.HighLatitudeRule.recommended(c);
   return new a.PrayerTimes(c, new Date(y, m - 1, d), p);
 }
@@ -285,15 +311,16 @@ function loadPrayers() {
   lastTry = Date.now();
   try {
     if (!window.adhan) throw new Error('lib');
-    const [y, m, d] = londonYMD(new Date());
+    const [y, m, d] = ymdIn(new Date());
     const t = calc(y, m, d), tf = calc(y, m, d + 1).fajr;
     if ([t.fajr, t.isha, tf].some(x => isNaN(x))) throw new Error('nan');
     today = t; tomorrowFajr = tf; prayerDay = dayKey(new Date());
     document.querySelectorAll('#prayers li').forEach(li => setText(li.lastChild, fmtTime(today[li.dataset.k])));
     setText($('prayerMsg'), '');
+    renderPlace();
   } catch {
     today = null; prayerDay = '';
-    setText($('prayerMsg'), 'Prayer times could not be loaded. Check your connection and reload. The counter still works.');
+    setText($('prayerMsg'), 'Prayer times could not be calculated. Reload the page. The counter still works.');
     setText($('nextName'), 'Next prayer'); setText($('nextIn'), '--');
     $('pfill').style.width = '0';
   }
@@ -309,6 +336,61 @@ function renderNext(now) {
   document.querySelectorAll('#prayers li').forEach(li =>
     li.classList.toggle('on', idx >= 0 && li.dataset.k === NAMES[idx][0]));
 }
+
+/* ---------- location ---------- */
+function cityOf(tz) { const p = (tz || '').split('/'); return (p[p.length - 1] || tz || '').replace(/_/g, ' '); }
+function renderPlace() {
+  const pl = place(), eff = effective();
+  const nm = settings.loc ? `Your location \u00b7 ${cityOf(TZ)} (${pl.lat.toFixed(2)}\u00b0, ${pl.lon.toFixed(2)}\u00b0)` : pl.name;
+  setText($('locName'), nm);
+  setText($('ptitle'), `Prayer times for ${settings.loc ? cityOf(TZ) : pl.name}`);
+  const names = { MuslimWorldLeague: 'Muslim World League', MoonsightingCommittee: 'Moonsighting Committee', Karachi: 'Karachi', Egyptian: 'Egyptian', UmmAlQura: 'Umm al-Qura',
+    Singapore: 'Singapore (MUIS)', NorthAmerica: 'ISNA', Dubai: 'Dubai', Qatar: 'Qatar', Turkey: 'Turkey' };
+  setText($('calcInfo'), `Calculated on your device. Method: ${names[eff.method] || eff.method}, ${eff.hanafi ? 'Hanafi' : 'standard'} Asr. Times can differ by a few minutes from your local mosque.`);
+  $('useHome').hidden = !settings.loc;
+  const mism = !settings.loc && deviceTZ() !== HOME.tz;
+  $('locHint').hidden = !mism;
+}
+function applyPlace() { // location or timezone changed: rebuild formatters and everything shown
+  TZ = place().tz; buildFormatters();
+  shownDay = dayKey(new Date()); prayerDay = '';
+  loadPrayers(); renderNext(new Date()); renderHistory(); tick();
+}
+function useMyLocation() {
+  const msg = $('prayerMsg'), btn = $('useLoc');
+  if (!navigator.geolocation) { msg.textContent = 'This browser cannot share your location.'; return; }
+  btn.disabled = true; setText(btn, 'Finding you\u2026'); msg.textContent = '';
+  navigator.geolocation.getCurrentPosition(pos => {
+    btn.disabled = false; setText(btn, 'Use my location');
+    settings.loc = { lat: +pos.coords.latitude.toFixed(4), lon: +pos.coords.longitude.toFixed(4), tz: deviceTZ(), name: 'Your location' };
+    saveSettings(); applyPlace();
+  }, err => {
+    btn.disabled = false; setText(btn, 'Use my location');
+    msg.textContent = err && err.code === 1
+      ? 'Location permission was denied. Allow location for this site in your browser settings, then try again.'
+      : 'Could not get your location. Check that location is on and try again.';
+  }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 3600000 });
+}
+function useHome() { settings.loc = null; saveSettings(); applyPlace(); }
+
+/* ---------- install (PWA) ---------- */
+let deferred = null;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function renderInstall() {
+  const box = $('installBox');
+  if (standalone()) { box.hidden = true; return; }
+  box.hidden = false;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  $('installBtn').hidden = !deferred;
+  setText($('installTxt'), deferred ? 'Install Tasbih on your phone for a full-screen app that also works offline.'
+    : ios ? 'On iPhone/iPad: tap the Share button in Safari, then Add to Home Screen.'
+    : 'To install: open your browser menu and choose Install app or Add to Home screen.');
+}
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; renderInstall(); });
+addEventListener('appinstalled', () => { deferred = null; renderInstall(); });
+$('installBtn').addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); try { await deferred.userChoice; } catch {} deferred = null; renderInstall(); });
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost'))
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 
 /* ---------- loop ---------- */
 function tick() {
@@ -352,12 +434,17 @@ $('clear').addEventListener('click', () => {
   if (!store.sessions.length) return;
   if (confirm('Delete all saved sessions? This cannot be undone.')) { store.sessions = []; persist(); renderHistory(); }
 });
-$('method').value = settings.method; $('hanafi').checked = settings.hanafi;
-const saveSettings = () => { safe(() => localStorage.setItem(SKEY, JSON.stringify(settings))); loadPrayers(); renderNext(new Date()); };
-$('method').addEventListener('change', e => { settings.method = e.target.value; saveSettings(); });
-$('hanafi').addEventListener('change', e => { settings.hanafi = e.target.checked; saveSettings(); });
+$('method').value = settings.method;
+$('asr').value = settings.hanafi === null ? 'auto' : settings.hanafi ? 'hanafi' : 'standard';
+const saveSettings = () => { safe(() => localStorage.setItem(SKEY, JSON.stringify(settings))); };
+const refreshPrayers = () => { saveSettings(); loadPrayers(); renderNext(new Date()); };
+$('method').addEventListener('change', e => { settings.method = e.target.value; refreshPrayers(); });
+$('asr').addEventListener('change', e => { settings.hanafi = e.target.value === 'auto' ? null : e.target.value === 'hanafi'; refreshPrayers(); });
+$('useLoc').addEventListener('click', useMyLocation);
+$('locHintBtn').addEventListener('click', useMyLocation);
+$('useHome').addEventListener('click', useHome);
 
-buildBeads(); buildPrayers(); renderCounter(); renderHistory();
+buildBeads(); buildPrayers(); renderCounter(); renderHistory(); renderInstall();
 addEventListener('load', () => { loadPrayers(); tick(); });
 setInterval(tick, 500);
 })();

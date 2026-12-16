@@ -142,3 +142,16 @@ dialog h2{margin:0;font:600 1.3rem var(--serif)}
 .controls.left{justify-content:flex-start;margin-top:10px}
 .warn{color:var(--gold)}
 .list .x{color:var(--jade);font-size:.82rem;margin-top:2px}
+
+/* location + install */
+.place{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+.locname{color:var(--mute);font-size:.88rem}
+.mini{padding:.35rem .75rem;font-size:.82rem;border-radius:999px}
+.placebtns{display:flex;gap:6px}
+.hint{font-size:.85rem;color:var(--gold);margin:0 0 10px}
+.linkbtn{background:none;border:0;padding:0;color:inherit;text-decoration:underline;font:inherit;cursor:pointer;backdrop-filter:none}
+.linkbtn:hover:not(:disabled){transform:none;border:0}
+.install{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:22px;padding:12px 14px;background:var(--glass);border:1px solid var(--line);border-radius:14px}
+.install p{margin:0}
+.install[hidden],.place [hidden],.hint[hidden]{display:none}
+@media (display-mode:standalone){.counter{margin-top:24px}}

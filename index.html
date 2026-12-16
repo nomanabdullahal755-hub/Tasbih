@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#09161a">
 <title>Tasbih</title>
+<meta name="description" content="A simple tasbih counter with local prayer times.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tasbih">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -22,7 +30,12 @@
 </header>
 
 <section class="rise" style="--i:1" aria-labelledby="ptitle">
-  <h2 id="ptitle" class="sr">Prayer times for Seven Kings, IG3</h2>
+  <h2 id="ptitle" class="sr">Prayer times</h2>
+  <div class="place">
+    <span id="locName" class="locname">Seven Kings, IG3</span>
+    <span class="placebtns"><button id="useLoc" class="mini">Use my location</button><button id="useHome" class="mini" hidden>Seven Kings</button></span>
+  </div>
+  <p id="locHint" class="hint" hidden>These are Seven Kings times. <button id="locHintBtn" class="linkbtn">Use my location</button> to see times for where you are.</p>
   <ol id="prayers" class="prayers"></ol>
   <div class="pbar" aria-hidden="true"><i id="pfill"></i></div>
   <p id="prayerMsg" class="msg" role="status"></p>
@@ -30,16 +43,33 @@
     <summary>Prayer time settings</summary>
     <label>Method
       <select id="method">
+        <option value="auto">Auto (best for your location)</option>
         <option value="MuslimWorldLeague">Muslim World League</option>
-        <option value="MoonsightingCommittee">Moonsighting Committee</option>
         <option value="Karachi">Karachi (Univ. of Islamic Sciences)</option>
+        <option value="Singapore">Singapore (MUIS)</option>
+        <option value="NorthAmerica">North America (ISNA)</option>
+        <option value="MoonsightingCommittee">Moonsighting Committee</option>
         <option value="Egyptian">Egyptian General Authority</option>
         <option value="UmmAlQura">Umm al-Qura</option>
+        <option value="Dubai">Dubai</option>
+        <option value="Qatar">Qatar</option>
+        <option value="Turkey">Turkey (Diyanet)</option>
       </select>
     </label>
-    <label class="check"><input type="checkbox" id="hanafi"> Asr by Hanafi reckoning (later Asr)</label>
-    <p class="small">Calculated on your device for Seven Kings (51.56°N, 0.10°E). Methods differ by a few minutes, so check against your mosque timetable.</p>
+    <label>Asr time
+      <select id="asr">
+        <option value="auto">Auto</option>
+        <option value="standard">Standard (Shafi'i, Maliki, Hanbali)</option>
+        <option value="hanafi">Hanafi (later Asr)</option>
+      </select>
+    </label>
+    <p id="calcInfo" class="small"></p>
   </details>
+</section>
+
+<section id="installBox" class="install rise" style="--i:2" hidden>
+  <p id="installTxt" class="small"></p>
+  <button id="installBtn" class="primary" hidden>Install app</button>
 </section>
 
 <main class="counter rise" style="--i:2">
@@ -97,7 +127,7 @@
   <input id="nameIn" type="text" maxlength="40" placeholder="Or type a name" autocomplete="off" enterkeyhint="done">
   <div class="dlgbtns"><button id="dlgSkip">Skip</button><button id="dlgOk" class="primary">Start</button></div>
 </dialog>
-<script src="https://cdn.jsdelivr.net/npm/adhan@4.4.3/lib/bundles/adhan.umd.min.js"></script>
+<script src="adhan.min.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
